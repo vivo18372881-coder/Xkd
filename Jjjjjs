@@ -1,0 +1,357 @@
+-- [[ FIXED WALK 100 STEPS QUEST SYSTEM & FLY BY ผู้สร้าง @keeproA_442V5 ]] --
+local CoreGui = game:GetService("CoreGui")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+if CoreGui:FindFirstChild("MobileFlyGui") then
+    CoreGui.MobileFlyGui:Destroy()
+end
+
+local RootGui = Instance.new("ScreenGui", CoreGui)
+RootGui.Name = "MobileFlyGui"
+
+-- ==================== [ ตัวแปรเก็บสถานะภารกิจ ] ====================
+local walkCount = 0
+local targetWalk = 100
+
+local jumpCount = 0
+local targetJumps = 50
+
+local climbCount = 0
+local targetClimbs = 10
+
+local isFollowed = false
+local isLiked = false
+
+-- ==================== [ หน้าต่าง UI ทำภารกิจ 5 อย่าง ] ====================
+local QuestScreen = Instance.new("Frame", RootGui)
+QuestScreen.Size = UDim2.new(0, 320, 0, 360)
+QuestScreen.Position = UDim2.new(0.5, -160, 0.5, -180)
+QuestScreen.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+QuestScreen.BorderSizePixel = 0
+QuestScreen.Active = true
+QuestScreen.Draggable = true
+Instance.new("UICorner", QuestScreen).CornerRadius = UDim.new(0, 12)
+
+local QuestHeader = Instance.new("TextLabel", QuestScreen)
+QuestHeader.Size = UDim2.new(1, 0, 0, 40)
+QuestHeader.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+QuestHeader.Text = "  🎯 ระบบภารกิจรับคีย์ (5 ข้อ)"
+QuestHeader.TextColor3 = Color3.fromRGB(255, 200, 50)
+QuestHeader.Font = Enum.Font.Code
+QuestHeader.TextSize = 13
+QuestHeader.TextXAlignment = Enum.TextXAlignment.Left
+Instance.new("UICorner", QuestHeader).CornerRadius = UDim.new(0, 12)
+
+local function createQuestItem(posY, text, isBtn, btnText)
+    local f = Instance.new("Frame", QuestScreen)
+    f.Size = UDim2.new(0.9, 0, 0, 45)
+    f.Position = UDim2.new(0.05, 0, 0, posY)
+    f.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+    Instance.new("UICorner", f).CornerRadius = UDim.new(0, 8)
+    
+    local lbl = Instance.new("TextLabel", f)
+    lbl.Size = UDim2.new(isBtn and 0.6 or 1, 0, 1, 0)
+    lbl.Position = UDim2.new(0.03, 0, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = text
+    lbl.TextColor3 = Color3.fromRGB(200, 200, 220)
+    lbl.Font = Enum.Font.Code
+    lbl.TextSize = 11
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    
+    if isBtn then
+        local btn = Instance.new("TextButton", f)
+        btn.Size = UDim2.new(0.35, 0, 0, 30)
+        btn.Position = UDim2.new(0.62, 0, 0.15, 0)
+        btn.BackgroundColor3 = Color3.fromRGB(50, 50, 70)
+        btn.Text = btnText
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.Font = Enum.Font.Code
+        btn.TextSize = 11
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        return lbl, btn
+    end
+    return lbl
+end
+
+local WalkLbl = createQuestItem(50, "1️⃣ เดิน: 0 / 100 ก้าว", false)
+local JumpLbl = createQuestItem(100, "2️⃣ กระโดด: 0 / 50 ครั้ง", false)
+local ClimbLbl = createQuestItem(150, "3️⃣ ปีนบันได: 0 / 10 รอบ", false)
+local FollowLbl, FollowBtn = createQuestItem(200, "4️⃣ ติดตามช่อง @ไต_ตั้น", true, "กดติดตาม")
+local LikeLbl, LikeBtn = createQuestItem(250, "5️⃣ กดหัวใจช่อง @ไต_ตั้น", true, "กดหัวใจ")
+
+local UnlockBtn = Instance.new("TextButton", QuestScreen)
+UnlockBtn.Size = UDim2.new(0.9, 0, 0, 35)
+UnlockBtn.Position = UDim2.new(0.05, 0, 0, 310)
+UnlockBtn.BackgroundColor3 = Color3.fromRGB(70, 70, 90)
+UnlockBtn.Text = "🔒 ทำภารกิจยังไม่ครบ"
+UnlockBtn.TextColor3 = Color3.fromRGB(180, 180, 180)
+UnlockBtn.Font = Enum.Font.Code
+UnlockBtn.TextSize = 12
+Instance.new("UICorner", UnlockBtn).CornerRadius = UDim.new(0, 8)
+
+FollowBtn.MouseButton1Click:Connect(function()
+    isFollowed = true
+    FollowBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 80)
+    FollowBtn.Text = "✅ สำเร็จ"
+end)
+
+LikeBtn.MouseButton1Click:Connect(function()
+    isLiked = true
+    LikeBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 80)
+    LikeBtn.Text = "✅ สำเร็จ"
+end)
+
+-- ==================== [ เมนูบินหลัก (ซ่อนไว้ก่อน) ] ====================
+local Panel = Instance.new("Frame", RootGui)
+Panel.Size = UDim2.new(0, 240, 0, 160)
+Panel.Position = UDim2.new(0.1, 0, 0.3, 0)
+Panel.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+Panel.BorderSizePixel = 0
+Panel.Draggable = true
+Panel.Active = true
+Panel.Visible = false
+Instance.new("UICorner", Panel).CornerRadius = UDim.new(0, 10)
+
+local Header = Instance.new("TextLabel", Panel)
+Header.Size = UDim2.new(1, 0, 0, 40)
+Header.BackgroundColor3 = Color3.fromRGB(28, 28, 35)
+Header.Text = "  📱 ผู้สร้าง @keeproA_442V5"
+Header.TextColor3 = Color3.fromRGB(255, 200, 50)
+Header.Font = Enum.Font.Code
+Header.TextSize = 13
+Header.TextXAlignment = Enum.TextXAlignment.Left
+Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 10)
+
+local HideBtn = Instance.new("TextButton", RootGui)
+HideBtn.Size = UDim2.new(0, 40, 0, 40)
+HideBtn.Position = UDim2.new(0.02, 0, 0.2, 0)
+HideBtn.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+HideBtn.Text = "✈"
+HideBtn.TextColor3 = Color3.fromRGB(255, 200, 50)
+HideBtn.TextSize = 18
+HideBtn.Visible = false
+Instance.new("UICorner", HideBtn).CornerRadius = UDim.new(1, 0)
+HideBtn.MouseButton1Click:Connect(function()
+    Panel.Visible = not Panel.Visible
+end)
+
+local FlyToggle = Instance.new("TextButton", Panel)
+FlyToggle.Size = UDim2.new(0.9, 0, 0, 35)
+FlyToggle.Position = UDim2.new(0.05, 0, 0, 50)
+FlyToggle.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+FlyToggle.Text = "FLY: [ OFF ]"
+FlyToggle.TextColor3 = Color3.fromRGB(200, 200, 200)
+FlyToggle.Font = Enum.Font.Code
+FlyToggle.TextSize = 13
+Instance.new("UICorner", FlyToggle).CornerRadius = UDim.new(0, 6)
+
+local SpeedBtn = Instance.new("TextButton", Panel)
+SpeedBtn.Size = UDim2.new(0.9, 0, 0, 35)
+SpeedBtn.Position = UDim2.new(0.05, 0, 0, 95)
+SpeedBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+SpeedBtn.Text = "SPEED: 50"
+SpeedBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
+SpeedBtn.Font = Enum.Font.Code
+SpeedBtn.TextSize = 13
+Instance.new("UICorner", SpeedBtn).CornerRadius = UDim.new(0, 6)
+
+local UpBtn = Instance.new("TextButton", RootGui)
+UpBtn.Size = UDim2.new(0, 50, 0, 50)
+UpBtn.Position = UDim2.new(0.88, 0, 0.55, 0)
+UpBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+UpBtn.Text = "▲"
+UpBtn.TextColor3 = Color3.fromRGB(255, 200, 50)
+UpBtn.TextSize = 22
+UpBtn.Visible = false
+Instance.new("UICorner", UpBtn).CornerRadius = UDim.new(1, 0)
+
+local DownBtn = Instance.new("TextButton", RootGui)
+DownBtn.Size = UDim2.new(0, 50, 0, 50)
+DownBtn.Position = UDim2.new(0.88, 0, 0.72, 0)
+DownBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+DownBtn.Text = "▼"
+DownBtn.TextColor3 = Color3.fromRGB(255, 200, 50)
+DownBtn.TextSize = 22
+DownBtn.Visible = false
+Instance.new("UICorner", DownBtn).CornerRadius = UDim.new(1, 0)
+
+local isFlying = false
+local speedVal = 50
+local movingUp = false
+local movingDown = false
+
+-- ==================== [ ระบบตรวจจับการเดิน กระโดด และปีนบันได ] ====================
+local lastPos = nil
+local accumulatedDist = 0
+local wasClimbing = false
+
+RunService.RenderStepped:Connect(function()
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") then
+        local root = char.HumanoidRootPart
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        
+        if hum then
+            -- 1. ระบบนับก้าวจากการเดิน
+            if not lastPos then
+                lastPos = root.Position
+            else
+                local dist = (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(lastPos.X, 0, lastPos.Z)).Magnitude
+                if dist > 0.2 and hum.MoveDirection.Magnitude > 0 then
+                    accumulatedDist = accumulatedDist + dist
+                    if accumulatedDist >= 4 then -- ระยะทางสะสมตอนเดินนับเป็น 1 ก้าว
+                        accumulatedDist = 0
+                        if walkCount < targetWalk then
+                            walkCount = walkCount + 1
+                            WalkLbl.Text = "1️⃣ เดิน: " .. walkCount .. " / " .. targetWalk .. " ก้าว"
+                        end
+                    end
+                end
+                lastPos = root.Position
+            end
+            
+            -- 3. ระบบนับปีนบันได
+            if hum:GetState() == Enum.HumanoidStateType.Climbing then
+                if not wasClimbing then
+                    wasClimbing = true
+                    if climbCount < targetClimbs then
+                        climbCount = climbCount + 1
+                        ClimbLbl.Text = "3️⃣ ปีนบันได: " .. climbCount .. " / " .. targetClimbs .. " รอบ"
+                    end
+                end
+            else
+                wasClimbing = false
+            end
+        end
+        
+        -- เช็คสถานะครบทุกข้อเพื่อปลดล็อก
+        if walkCount >= targetWalk and jumpCount >= targetJumps and climbCount >= targetClimbs and isFollowed and isLiked then
+            UnlockBtn.BackgroundColor3 = Color3.fromRGB(0, 180, 90)
+            UnlockBtn.Text = "🔓 กดเพื่อปลดล็อกเมนูบิน!"
+            UnlockBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        end
+    end
+end)
+
+-- 2. ระบบนับกระโดด
+local function setupCharacter(char)
+    local hum = char:WaitForChild("Humanoid")
+    hum.StateChanged:Connect(function(oldState, newState)
+        if newState == Enum.HumanoidStateType.Jumping then
+            if jumpCount < targetJumps then
+                jumpCount = jumpCount + 1
+                JumpLbl.Text = "2️⃣ กระโดด: " .. jumpCount .. " / " .. targetJumps .. " ครั้ง"
+            end
+        end
+    end)
+end
+
+if LocalPlayer.Character then
+    setupCharacter(LocalPlayer.Character)
+end
+LocalPlayer.CharacterAdded:Connect(setupCharacter)
+
+-- กดปุ่มปลดล็อกเข้าใช้งาน
+UnlockBtn.MouseButton1Click:Connect(function()
+    if walkCount >= targetWalk and jumpCount >= targetJumps and climbCount >= targetClimbs and isFollowed and isLiked then
+        QuestScreen:Destroy()
+        Panel.Visible = true
+        HideBtn.Visible = true
+    end
+end)
+
+-- ระบบควบคุมการบินเดิม
+SpeedBtn.MouseButton1Click:Connect(function()
+    speedVal = speedVal + 25
+    if speedVal > 150 then speedVal = 50 end
+    SpeedBtn.Text = "SPEED: " .. speedVal
+end)
+
+UpBtn.MouseButton1Down:Connect(function() movingUp = true end)
+UpBtn.MouseButton1Up:Connect(function() movingUp = false end)
+DownBtn.MouseButton1Down:Connect(function() movingDown = true end)
+DownBtn.MouseButton1Up:Connect(function() movingDown = false end)
+
+FlyToggle.MouseButton1Click:Connect(function()
+    isFlying = not isFlying
+    UpBtn.Visible = isFlying
+    DownBtn.Visible = isFlying
+    
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local root = char:FindFirstChild("HumanoidRootPart")
+    
+    if isFlying then
+        FlyToggle.Text = "FLY: [ ON ]"
+        FlyToggle.TextColor3 = Color3.fromRGB(0, 255, 120)
+        if hum then hum.PlatformStand = true end
+        
+        if root then
+            if not root:FindFirstChild("QuestFlyVel") then
+                local bv = Instance.new("BodyVelocity", root)
+                bv.Name = "QuestFlyVel"
+                bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+                bv.Velocity = Vector3.new(0, 0, 0)
+                
+                local bg = Instance.new("BodyGyro", root)
+                bg.Name = "QuestFlyGyro"
+                bg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+                bg.P = 20000
+                bg.CFrame = root.CFrame
+            end
+        end
+    else
+        FlyToggle.Text = "FLY: [ OFF ]"
+        FlyToggle.TextColor3 = Color3.fromRGB(200, 200, 200)
+        movingUp = false
+        movingDown = false
+        if hum then hum.PlatformStand = false end
+        if root then
+            for _, v in pairs(root:GetChildren()) do
+                if v.Name == "QuestFlyVel" or v.Name == "QuestFlyGyro" then
+                    v:Destroy()
+                end
+            end
+        end
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local root = char:FindFirstChild("HumanoidRootPart")
+    
+    if isFlying and root and hum then
+        local bv = root:FindFirstChild("QuestFlyVel")
+        local bg = root:FindFirstChild("QuestFlyGyro")
+        
+        if bv and bg then
+            local camCF = Camera.CFrame
+            local moveDir = hum.MoveDirection
+            local vel = Vector3.new(0, 0, 0)
+            
+            if moveDir.Magnitude > 0 then
+                vel = vel + (camCF.RightVector * moveDir.X + camCF.LookVector * (-moveDir.Z)).Unit * speedVal
+            end
+            
+            if movingUp then
+                vel = vel + Vector3.new(0, speedVal, 0)
+            elseif movingDown then
+                vel = vel + Vector3.new(0, -speedVal, 0)
+            else
+                if moveDir.Magnitude == 0 then
+                    vel = Vector3.new(0, 0.05, 0)
+                end
+            end
+            
+            bv.Velocity = vel
+            bg.CFrame = camCF
+        end
+    end
+end)
